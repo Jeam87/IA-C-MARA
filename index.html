@@ -21,6 +21,7 @@
 #zoomBar input{flex:1;accent-color:#00c853} #zoomVal{background:#00c853;color:#fff;padding:4px 10px;border-radius:10px;font-size:12px;font-weight:900;min-width:44px;text-align:center}
 #drawer{position:fixed;bottom:0;left:0;right:0;background:#161616fa;border-radius:28px 28px 0 0;z-index:30;padding:16px 16px 28px;transform:translateY(105%);transition:.32s;max-height:92vh;overflow:auto}#drawer.open{transform:translateY(0)}.label{font-size:11px;color:#00c853;font-weight:800;margin:14px 0 6px;display:block}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #res{position:fixed;inset:0;background:#000;z-index:40;display:none;flex-direction:column}#res img{flex:1;width:100%;object-fit:contain;background:#111}
+#mini{position:fixed;left:14px;bottom:170px;width:64px;height:64px;border-radius:12px;border:2px solid #00c853;overflow:hidden;z-index:14;display:none;background:#111}#mini img{width:100%;height:100%;object-fit:cover}#miniTxt{position:absolute;left:0;right:0;bottom:0;background:#000a;color:#fff;font-size:11px;text-align:center;font-weight:900}
 #autoBadge{position:fixed;left:50%;top:85px;transform:translateX(-50%);z-index:15;background:#00c853;color:#fff;padding:6px 14px;border-radius:20px;font-size:11px;font-weight:900;display:none}
 #focusBox{position:fixed;width:70px;height:70px;border:2px solid #00c853;border-radius:50%;z-index:12;pointer-events:none;display:none;transform:translate(-50%,-50%)}#focusBox.show{display:block}
 input[type=text]{width:100%;padding:10px;background:#222;border:1px solid #444;border-radius:10px;color:#fff;font-size:13px}
@@ -31,7 +32,7 @@ input[type=text]{width:100%;padding:10px;background:#222;border:1px solid #444;b
 {"imports":{"@mediapipe/tasks-vision":"https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"}}
 </script>
 </head><body>
-<div id="flash"></div><div id="autoBadge"></div><div id="focusBox"></div>
+<div id="flash"></div><div id="autoBadge"></div><div id="mini" onclick="abrirMini()"><img id="miniImg" alt=""><span id="miniTxt"></span></div><div id="focusBox"></div>
 <div id="start"><div style="font-size:42px">🖨️</div><h2>V6.7 IA DETECT</h2><p style="color:#0f0;font-size:11px">12MP REAL + IA cara + sin lentes</p><button onclick="iniciarPorIndice(0)">📷 INICIAR IA</button><p id="err" style="color:#ff6;font-size:11px"></p></div>
 <video id="v" autoplay playsinline muted></video>
 <canvas id="faceCanvas"></canvas>
@@ -63,7 +64,7 @@ input[type=text]{width:100%;padding:10px;background:#222;border:1px solid #444;b
 <span class="label">📸 MODO PRO</span>
 <div style="background:#1e1e1e;padding:12px;border-radius:14px;border:1px solid #333;font-size:11px">
 <label style="display:flex;gap:8px;background:#00c85322;border:1px solid #00c853;padding:8px;border-radius:10px"><input type="checkbox" id="proOn" checked> Ráfaga (elige la más nítida) + realce</label>
-<p style="font-size:11px;margin:8px 0 2px">⚡ Velocidad</p><select id="velSel" style="width:100%;padding:8px;border-radius:10px;background:#222;color:#fff;border:1px solid #333"><option value="rapido">⚡ Rápido (1 foto)</option><option value="medio">⚖️ Equilibrado (2 fotos)</option><option value="calidad">💎 Calidad (3 fotos)</option></select>
+<p style="font-size:11px;margin:8px 0 2px">⚡ Velocidad</p><select id="velSel" style="width:100%;padding:8px;border-radius:10px;background:#222;color:#fff;border:1px solid #333"><option value="instantaneo">⚡⚡ Instantáneo (cuadro de video, menor calidad)</option><option value="rapido">⚡ Rápido (1 foto)</option><option value="medio">⚖️ Equilibrado (2 fotos)</option><option value="calidad">💎 Calidad (3 fotos)</option></select>
 <label style="display:flex;gap:8px;background:#00c85322;border:1px solid #00c853;padding:8px;border-radius:10px;margin-top:6px"><input type="checkbox" id="hdr2On"> 🌗 HDR (3 exposiciones) • quédate quieto ~2 s</label>
 <label style="display:flex;gap:8px;background:#00c85322;border:1px solid #00c853;padding:8px;border-radius:10px;margin-top:6px"><input type="checkbox" id="lookOn" checked> 🎞️ Look cámara profesional (color, contraste, detalle)</label>
 <label style="display:flex;gap:8px;background:#00c85322;border:1px solid #00c853;padding:8px;border-radius:10px;margin-top:6px"><input type="checkbox" id="autoFocoOn" checked> 🎯 Enfocar y medir luz solo (cara o centro)</label>
@@ -347,35 +348,50 @@ async function fusionar(bs){
   }
   return o;
 }
+let capturando=false,pend=0,cola=Promise.resolve(),miniData=null;
+const esperar=ms=>new Promise(r=>setTimeout(r,ms));
+function actualizarMini(){ let m=document.getElementById('mini'),t=document.getElementById('miniTxt'); if(pend>0){ m.style.display='block'; t.innerText='⏳'+(pend>1?pend:''); } else if(miniData){ t.innerText='✓'; } else m.style.display='none'; }
+window.abrirMini=()=>{ if(!miniData) return; let m=miniData; lastBlob=m.blob; lastUrl=m.url; document.getElementById('outImg').src=m.url; document.getElementById('resSize').innerText=m.size; document.getElementById('resDim').innerText=m.dim; document.getElementById('resInfo').innerText=m.info; document.getElementById('res').style.display='flex'; };
 window.foto=async()=>{
-  let t0=performance.now(), f=document.getElementById('flash'),ab=document.getElementById('autoBadge'); f.classList.add('on'); setTimeout(()=>f.classList.remove('on'),90);
-  ab.innerText='⏳ Procesando... no te muevas'; ab.style.display='block';
+  if(capturando) return; capturando=true;
+  let t0=performance.now(), f=document.getElementById('flash'), ab=document.getElementById('autoBadge'), J=null;
+  f.classList.add('on'); setTimeout(()=>f.classList.remove('on'),90);
+  ab.innerText='📸 Quieto un momento...'; ab.style.display='block';
   try{
-    let vel=document.getElementById('velSel').value;
-    await new Promise(r=>setTimeout(r,vel=='rapido'?0:120));
-    let pro=document.getElementById('proOn').checked, hdr2On=document.getElementById('hdr2On').checked, hb=hdr2On?await tomarHDR():null, sinHdr=hdr2On&&!hb, c, ctx, src=null, mejorN=0, totalN=1;
+    let vel=document.getElementById('velSel').value, inst=vel=='instantaneo';
+    if(!inst) await esperar(vel=='rapido'?0:120);
+    let pro=document.getElementById('proOn').checked, hdrOn=document.getElementById('hdr2On').checked&&!inst, fr=hdrOn?await tomarHDR():null, hdr=!!fr, sinHdr=hdrOn&&!fr, sc=null;
     let hw=!!(track.getCapabilities&&track.getCapabilities().zoom), z=hw?1:zoomLevel;
-    if(hb){ await estado('🔀 Fusionando...'); src=await fusionar(hb); }
-    if(!src){ if(hb){ sinHdr=true; hb=[hb[1]]; } else { let bs=await tomar(!pro||vel=='rapido'?1:vel=='medio'?2:3), sc=bs.length>1?bs.map(nitidez):[0]; if(vel=='medio'&&pro&&bs.length==2&&Math.min(...sc)/Math.max(...sc)<.85){ let b3=(await tomar(1))[0]; bs.push(b3); sc.push(nitidez(b3)); } let best=bs[0], bn=-1; for(let q=0;q<bs.length;q++){ if(sc[q]>bn){bn=sc[q];best=bs[q];mejorN=q+1} } totalN=bs.length; hb=[best]; } src=hb[0]; }
-    let t1=performance.now();
-    let vw=hb[0].width, vh=hb[0].height, sw=vw/z, sh=vh/z;
-    c=document.createElement('canvas'); c.width=vw; c.height=vh; ctx=c.getContext('2d');
+    if(!fr){
+      if(inst) fr=[await createImageBitmap(v)];
+      else{ fr=await tomar(!pro||vel=='rapido'?1:vel=='medio'?2:3);
+        if(vel=='medio'&&pro&&fr.length==2){ sc=fr.map(nitidez); if(Math.min(...sc)/Math.max(...sc)<.85){ let b3=(await tomar(1))[0]; fr.push(b3); sc.push(nitidez(b3)); } } }
+    }
+    J={fr,hdr,sinHdr,sc,pro,vel,inst,z,t0,t1:performance.now()};
+  }catch(e){ alert('Error: '+e.message); }
+  finally{ ab.style.display='none'; capturando=false; }
+  if(J){ pend++; actualizarMini(); cola=cola.then(()=>procesar(J)); }
+};
+async function procesar(J){
+  let {fr,pro,vel,z,t0,t1}=J, sinHdr=J.sinHdr, hdrOk=false, mejorN=0, src, tp=performance.now();
+  try{
+    await esperar(0);
+    if(J.hdr){ src=await fusionar(fr); if(src) hdrOk=true; else { src=fr[1]; sinHdr=true; } }
+    else{ let sc=J.sc||(fr.length>1?fr.map(nitidez):[0]), bn=-1; src=fr[0]; for(let q=0;q<fr.length;q++) if(sc[q]>bn){bn=sc[q];src=fr[q];mejorN=q+1} }
+    let vw=src.width, vh=src.height, sw=vw/z, sh=vh/z, c=document.createElement('canvas'); c.width=vw; c.height=vh; let ctx=c.getContext('2d');
     ctx.drawImage(src,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,vw,vh);
-    if(pro||document.getElementById('lookOn').checked){ await estado('✨ Realzando...'); if(!mejorarGL(c,false)) mejorar(c,vel=='rapido'); }
-    let t2=performance.now();
+    if(pro||document.getElementById('lookOn').checked){ if(!mejorarGL(c,false)) mejorar(c,vel=='rapido'||J.inst); }
     if(colorMode=='vivo'){ let id=ctx.getImageData(0,0,c.width,c.height), d=id.data; for(let i=0;i<d.length;i+=4){ let g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; d[i]=Math.min(255,g+(d[i]-g)*1.18); d[i+1]=Math.min(255,g+(d[i+1]-g)*1.08); d[i+2]=Math.min(255,g+(d[i+2]-g)*1.12); } ctx.putImageData(id,0,0); }
     drawWatermark(ctx,c.width,c.height);
     let q= qualityMode=='print'? 1.0 : 0.92;
-    let blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));
-    lastBlob=blob; if(lastUrl) try{URL.revokeObjectURL(lastUrl);}catch{} lastUrl=URL.createObjectURL(blob);
-    document.getElementById('outImg').src=lastUrl;
-    document.getElementById('resSize').innerText=`${(blob.size/1024/1024).toFixed(2)} MB • ${q==1?'100%':'92%'}`;
-    document.getElementById('resDim').innerText=`${c.width}x${c.height} • ${(c.width*c.height/1e6).toFixed(1)}MP`;
-    document.getElementById('resInfo').innerText= hb.length>1? '🌗 HDR de 3 exposiciones + realce suave' : (sinHdr? '⚠️ Chrome no cambió la exposición en este celular: salió sin HDR' : (totalN>1? '📸 Elegí la foto '+mejorN+' de '+totalN+' (la más nítida)' : 'Foto única (modo rápido)'));
-    document.getElementById('resInfo').innerText+=` • ⏱ ${((performance.now()-t0)/1000).toFixed(1)} s (captura ${((t1-t0)/1000).toFixed(1)} · realce ${((t2-t1)/1000).toFixed(1)} · guardado ${((performance.now()-t2)/1000).toFixed(1)})`;
-    document.getElementById('res').style.display='flex'; guardarPrefs();
+    let blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q)), url=URL.createObjectURL(blob);
+    let info= hdrOk? '🌗 HDR de 3 exposiciones + realce suave' : (sinHdr? '⚠️ Chrome no cambió la exposición en este celular: salió sin HDR' : (fr.length>1? '📸 Elegí la foto '+mejorN+' de '+fr.length+' (la más nítida)' : (J.inst? 'Foto instantánea (cuadro de video)' : 'Foto única (modo rápido)')));
+    info+=` • ⏱ esperaste ${((t1-t0)/1000).toFixed(1)} s • segundo plano ${((performance.now()-tp)/1000).toFixed(1)} s`;
+    if(miniData && document.getElementById('res').style.display!='flex'){ try{URL.revokeObjectURL(miniData.url)}catch{} }
+    miniData={blob,url,size:`${(blob.size/1024/1024).toFixed(2)} MB • ${q==1?'100%':'92%'}`,dim:`${c.width}x${c.height} • ${(c.width*c.height/1e6).toFixed(1)}MP`,info};
+    document.getElementById('miniImg').src=url; guardarPrefs();
   }catch(e){ alert('Error: '+e.message); }
-  finally{ ab.style.display='none'; }
+  finally{ fr.forEach(b=>{try{b.close()}catch{}}); pend--; actualizarMini(); }
 }
 document.getElementById('evR').oninput=e=>{ try{ track.applyConstraints({advanced:[{exposureCompensation:parseFloat(e.target.value)}]}) }catch{} };
 function descargar(){ if(!lastUrl) return; let a=document.createElement('a'); a.href=lastUrl; a.download=`Botes_${qualityMode.toUpperCase()}_${Date.now()}.jpg`; document.body.appendChild(a); a.click(); a.remove(); }
